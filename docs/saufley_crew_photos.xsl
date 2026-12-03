@@ -6,8 +6,8 @@
   support).  Instead, saufley_crew_photos.xml is validated against
   saufley_crew_photos.xsd and transformed with Saxon-HE into the static page
   saufley_crew_photos.html by the GitHub Action in
-  .github/workflows/build-crew-photos.yml (or locally with
-  src/build_crew_photos.sh).  Edit the XML / XSL, not the generated HTML.
+  .github/workflows/build-xml-pages.yml (or locally with
+  src/build_xml_pages.sh).  Edit the XML / XSL, not the generated HTML.
 -->
 <xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
     <xsl:output method="html" html-version="5" indent="yes" encoding="UTF-8"/>
