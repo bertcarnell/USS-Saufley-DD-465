@@ -1,0 +1,79 @@
+# Copyright 2022 Robert Carnell
+#
+# Validate docs/saufley_crew_photos.xml against docs/saufley_crew_photos.xsd and
+# build the static page docs/saufley_crew_photos.html with Saxon-HE using
+# docs/saufley_crew_photos.xsl.
+#
+# - On pull requests: validate and build only (fails the check if the XML is invalid).
+# - On pushes to main (or a manual run): validate, build, and commit the
+#   regenerated HTML back to main so GitHub Pages (served from /docs) picks it up.
+name: Build crew photos page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/saufley_crew_photos.xml'
+      - 'docs/saufley_crew_photos.xsd'
+      - 'docs/saufley_crew_photos.xsl'
+      - 'src/build_crew_photos.sh'
+      - '.github/workflows/build-crew-photos.yml'
+  pull_request:
+    paths:
+      - 'docs/saufley_crew_photos.xml'
+      - 'docs/saufley_crew_photos.xsd'
+      - 'docs/saufley_crew_photos.xsl'
+      - 'src/build_crew_photos.sh'
+      - '.github/workflows/build-crew-photos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-crew-photos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install xmllint
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
+
+      - name: Cache Saxon-HE
+        uses: actions/cache@v4
+        with:
+          path: .saxon
+          key: saxon-${{ hashFiles('src/build_crew_photos.sh') }}
+
+      - name: Validate XML and build HTML
+        run: bash src/build_crew_photos.sh
+
+      - name: Upload built page
+        uses: actions/upload-artifact@v4
+        with:
+          name: saufley_crew_photos
+          path: docs/saufley_crew_photos.html
+
+      - name: Commit regenerated page
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          if git diff --quiet -- docs/saufley_crew_photos.html && \
+             [ -z "$(git ls-files --others --exclude-standard docs/saufley_crew_photos.html)" ]; then
+            echo "No changes to docs/saufley_crew_photos.html"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add docs/saufley_crew_photos.html
+          git commit -m "Rebuild saufley_crew_photos.html from XML [skip ci]"
+          git push
