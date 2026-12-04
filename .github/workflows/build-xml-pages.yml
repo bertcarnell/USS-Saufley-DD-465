@@ -1,0 +1,84 @@
+# Copyright 2022 Robert Carnell
+#
+# Validate the XML pages in docs/ against their XSD schemas and build the
+# static HTML pages with Saxon-HE using their XSL stylesheets:
+#   - saufley_crew_photos
+#   - saufley_reunion_photos
+#   - USS_Saufley_WarReports
+#
+# - On pull requests: validate and build only (fails the check if any XML is invalid).
+# - On pushes to main (or a manual run): validate, build, and commit the
+#   regenerated HTML back to main so GitHub Pages (served from /docs) picks it up.
+name: Build XML pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/*.xml'
+      - 'docs/*.xsd'
+      - 'docs/*.xsl'
+      - 'src/build_xml_pages.sh'
+      - '.github/workflows/build-xml-pages.yml'
+  pull_request:
+    paths:
+      - 'docs/*.xml'
+      - 'docs/*.xsd'
+      - 'docs/*.xsl'
+      - 'src/build_xml_pages.sh'
+      - '.github/workflows/build-xml-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-xml-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install xmllint
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
+
+      - name: Cache Saxon-HE
+        uses: actions/cache@v4
+        with:
+          path: .saxon
+          key: saxon-${{ hashFiles('src/build_xml_pages.sh') }}
+
+      - name: Validate XML and build HTML
+        run: bash src/build_xml_pages.sh
+
+      - name: Upload built pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: xml-pages
+          path: |
+            docs/saufley_crew_photos.html
+            docs/saufley_reunion_photos.html
+            docs/USS_Saufley_WarReports.html
+
+      - name: Commit regenerated pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          PAGES="docs/saufley_crew_photos.html docs/saufley_reunion_photos.html docs/USS_Saufley_WarReports.html"
+          git add $PAGES
+          if git diff --cached --quiet; then
+            echo "No changes to the generated pages"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Rebuild static pages from XML [skip ci]"
+          git push
